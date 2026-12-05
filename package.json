@@ -1,0 +1,15 @@
+{
+  "name": "infas-ci-tehua",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/share": "^6.0.2",
+    "docx": "8.5.0",
+    "jspdf": "2.5.1",
+    "jspdf-autotable": "3.5.31"
+  }
+}
