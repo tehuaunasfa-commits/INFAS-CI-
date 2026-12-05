@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>INFAS CI - TEHUA</title>
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--tx:#1b1f2a;--mut:#667085;--bd:#dfe3ec;--ac:#2563eb;--act:#fff;--dg:#c62828;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12141a;--card:#1c1f28;--tx:#eceff6;--mut:#9aa3b5;--bd:#2c313e;--ac:#6ea0ff;--act:#0b1220;--dg:#ff8a80}}
+:root[data-theme="dark"]{--bg:#12141a;--card:#1c1f28;--tx:#eceff6;--mut:#9aa3b5;--bd:#2c313e;--ac:#6ea0ff;--act:#0b1220;--dg:#ff8a80}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:6px 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input{width:100%;padding:11px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+button{border:0;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600;background:var(--ac);color:var(--act);cursor:pointer}
+button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+button.dg{background:transparent;color:var(--dg);border:1px solid var(--dg)}
+.exp{display:flex;gap:8px;flex-wrap:wrap}.exp button{flex:1;min-width:90px}
+.item{border-top:1px solid var(--bd);padding:10px 0}.item:first-child{border-top:0}
+.nm{font-weight:700}.sub{font-size:13px;color:var(--mut)}
+.small{padding:6px 10px;font-size:13px}
+#msg{font-size:13px;color:var(--mut);min-height:18px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>INFAS CI - TEHUA</h1>
+
+<div class="card">
+<div id="fields"></div>
+<div class="row"><button id="save">Enregistrer</button><button id="reset" class="sec">Vider le formulaire</button></div>
+</div>
+
+<div class="card">
+<div class="nm" id="count">0 personne</div>
+<input id="q" placeholder="Rechercher…" style="margin:10px 0">
+<div class="exp">
+<button id="eWord">Word</button><button id="ePdf">PDF</button><button id="eCsv">CSV</button>
+</div>
+<div id="msg"></div>
+<div id="list"></div>
+</div>
+</main>
+
+<script src="lib/jspdf.umd.min.js"></script>
+<script src="lib/jspdf.plugin.autotable.min.js"></script>
+<script src="lib/docx.js"></script>
+<script>
+var F=[["nom","Nom"],["prenom","Prénom"],["matricule","Matricule"],["whatsapp","Numéro WhatsApp"],["groupe","Groupe"],["sousgroupe","Sous-groupe (Village)"],["promotion","Promotion"],["antenne","Antenne"],["annee","Année académique"]];
+var KEY="registre_personnes_v1",data=[],editId=null,pendingDel=null;
+try{data=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){data=[]}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){say("Stockage indisponible : données non conservées.")}}
+function $(id){return document.getElementById(id)}
+function say(t){$("msg").textContent=t}
+
+var fe=$("fields");
+F.forEach(function(f){
+  var l=document.createElement("label");l.htmlFor="f_"+f[0];l.textContent=f[1];
+  var i=document.createElement("input");i.id="f_"+f[0];
+  if(f[0]==="whatsapp"){i.type="tel";i.inputMode="tel"}
+  fe.appendChild(l);fe.appendChild(i);
+});
+function clearForm(){editId=null;F.forEach(function(f){$("f_"+f[0]).value=""});$("save").textContent="Enregistrer"}
+$("reset").onclick=clearForm;
+$("save").onclick=function(){
+  var p={};F.forEach(function(f){p[f[0]]=$("f_"+f[0]).value.trim()});
+  if(!p.nom&&!p.prenom){say("Renseignez au moins le nom ou le prénom.");return}
+  if(editId){data=data.map(function(d){return d.id===editId?Object.assign({id:editId},p):d})}
+  else{p.id=Date.now().toString(36)+Math.random().toString(36).slice(2,6);data.push(p)}
+  persist();clearForm();render();say("Enregistré.");
+};
+$("q").oninput=render;
+
+function render(){
+  var q=$("q").value.toLowerCase(),box=$("list");box.textContent="";
+  var rows=data.filter(function(d){return F.some(function(f){return (d[f[0]]||"").toLowerCase().indexOf(q)>-1})});
+  $("count").textContent=data.length+(data.length>1?" personnes":" personne");
+  rows.forEach(function(d){
+    var it=document.createElement("div");it.className="item";
+    var n=document.createElement("div");n.className="nm";n.textContent=(d.nom+" "+d.prenom).trim();
+    var s=document.createElement("div");s.className="sub";
+    s.textContent=[d.matricule,d.whatsapp,d.groupe,d.sousgroupe,d.promotion,d.antenne,d.annee].filter(Boolean).join(" · ");
+    var r=document.createElement("div");r.className="row";r.style.marginTop="8px";
+    var e=document.createElement("button");e.className="sec small";e.textContent="Modifier";
+    e.onclick=function(){editId=d.id;F.forEach(function(f){$("f_"+f[0]).value=d[f[0]]||""});$("save").textContent="Mettre à jour";window.scrollTo(0,0)};
+    var x=document.createElement("button");x.className="dg small";x.textContent=pendingDel===d.id?"Confirmer la suppression":"Supprimer";
+    x.onclick=function(){
+      if(pendingDel===d.id){data=data.filter(function(z){return z.id!==d.id});pendingDel=null;persist();render()}
+      else{pendingDel=d.id;render()}
+    };
+    r.appendChild(e);r.appendChild(x);it.appendChild(n);it.appendChild(s);it.appendChild(r);box.appendChild(it);
+  });
+}
+
+function stamp(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function head(){return F.map(function(f){return f[1]})}
+function body(){return data.map(function(d){return F.map(function(f){return d[f[0]]||""})})}
+
+function toB64(blob){return new Promise(function(res,rej){var r=new FileReader();r.onload=function(){res(String(r.result).split(",")[1])};r.onerror=rej;r.readAsDataURL(blob)})}
+async function save(name,blob){
+  var C=window.Capacitor,P=C&&C.Plugins;
+  try{
+    if(P&&P.Filesystem&&P.Share){
+      var w=await P.Filesystem.writeFile({path:name,data:await toB64(blob),directory:"CACHE"});
+      await P.Share.share({title:name,url:w.uri,dialogTitle:"Enregistrer ou partager "+name});
+      say("Fichier prêt : "+name);
+    }else{
+      var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();
+      say("Fichier téléchargé : "+name);
+    }
+  }catch(e){
+    var m=String((e&&e.message)||e);
+    say(/cancel|dismiss/i.test(m)?"Annulé.":"Échec de l’export : "+m);
+  }
+}
+function needData(){if(!data.length){say("Aucune personne à exporter.");return false}return true}
+
+$("eCsv").onclick=function(){
+  if(!needData())return;
+  var esc=function(v){return '"'+String(v).replace(/"/g,'""')+'"'};
+  var lines=[head()].concat(body()).map(function(r){return r.map(esc).join(";")});
+  save("personnes_"+stamp()+".csv",new Blob(["\ufeff"+lines.join("\r\n")],{type:"text/csv"}));
+};
+$("ePdf").onclick=function(){
+  if(!needData())return;
+  if(!window.jspdf){say("Bibliothèque PDF non chargée (connexion requise).");return}
+  var doc=new window.jspdf.jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+  doc.setFontSize(14);doc.text("INFAS CI - TEHUA — "+stamp(),14,14);
+  doc.autoTable({head:[head()],body:body(),startY:20,styles:{fontSize:8},headStyles:{fillColor:[37,99,235]}});
+  save("personnes_"+stamp()+".pdf",doc.output("blob"));
+};
+$("eWord").onclick=async function(){
+  if(!needData())return;
+  if(!window.docx){say("Bibliothèque Word non chargée (connexion requise).");return}
+  var D=window.docx;
+  var cell=function(t,b){return new D.TableCell({children:[new D.Paragraph({children:[new D.TextRun({text:String(t),bold:!!b,size:16})]})]})};
+  var rows=[new D.TableRow({tableHeader:true,children:head().map(function(h){return cell(h,true)})})]
+    .concat(body().map(function(r){return new D.TableRow({children:r.map(function(c){return cell(c,false)})})}));
+  var doc=new D.Document({sections:[{
+    properties:{page:{size:{orientation:D.PageOrientation.LANDSCAPE}}},
+    children:[new D.Paragraph({heading:D.HeadingLevel.HEADING_1,children:[new D.TextRun("INFAS CI - TEHUA — "+stamp())]}),
+      new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:rows})]
+  }]});
+  try{var b=await D.Packer.toBlob(doc);save("personnes_"+stamp()+".docx",b)}catch(e){say("Échec de la création du fichier Word.")}
+};
+
+render();
+</script>
+</body>
+</html>
